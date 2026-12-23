@@ -10,6 +10,10 @@ from .shuoshuoCategories import create_custom_taxonomy_term
 from .tags import create_tag
 import frontmatter
 import markdown
+from markdown.extensions.fenced_code import FencedCodeExtension
+from markdown.extensions.tables import TableExtension
+from pymdownx.tilde import DeleteSubExtension
+from m2w.math import MathExtension
 import os
 import httpx
 import time
@@ -39,7 +43,13 @@ def _update_article(self, md_path, post_metadata, last_update=False) -> None:
 
     # 2 markdown库导入内容
     post_content_html = markdown.markdown(
-        post_from_file.content, extensions=['markdown.extensions.fenced_code']
+        post_from_file.content,
+        extensions=[
+            FencedCodeExtension(),
+            TableExtension(),
+            DeleteSubExtension(subscript=False),
+            MathExtension(),
+        ],
     )
     post_content_html = post_content_html.encode("utf-8")
 

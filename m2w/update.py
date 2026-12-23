@@ -11,6 +11,10 @@ import os
 import sys
 import frontmatter
 import markdown
+from markdown.extensions.fenced_code import FencedCodeExtension
+from markdown.extensions.tables import TableExtension
+from pymdownx.tilde import DeleteSubExtension
+from m2w.math import MathExtension
 from wordpress_xmlrpc.methods.posts import GetPosts, EditPost
 
 from m2w.delete import delete_post
@@ -76,7 +80,13 @@ def update_post_content(post, filepath, client):
     """
     post_from_file = frontmatter.load(filepath)  # 读取文档里的信息
     post_content_html = markdown.markdown(
-        post_from_file.content, extensions=['markdown.extensions.fenced_code']
+        post_from_file.content,
+        extensions=[
+            FencedCodeExtension(),
+            TableExtension(),
+            DeleteSubExtension(subscript=False),
+            MathExtension(),
+        ],
     ).encode(
         "utf-8"
     )  # 转换为html

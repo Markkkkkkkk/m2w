@@ -10,6 +10,10 @@
 import os  # 用来遍历文件路径
 import frontmatter
 import markdown
+from markdown.extensions.fenced_code import FencedCodeExtension
+from markdown.extensions.tables import TableExtension
+from pymdownx.tilde import DeleteSubExtension
+from m2w.math import MathExtension
 from wordpress_xmlrpc import WordPressPost
 from wordpress_xmlrpc.methods.posts import NewPost
 
@@ -38,7 +42,13 @@ def make_post(filepath, metadata):
 
     # 2 markdown库导入内容
     post_content_html = markdown.markdown(
-        post_from_file.content, extensions=['markdown.extensions.fenced_code']
+        post_from_file.content,
+        extensions=[
+            FencedCodeExtension(),
+            TableExtension(),
+            DeleteSubExtension(subscript=False),
+            MathExtension(),
+        ],
     )
     post_content_html = post_content_html.encode("utf-8")
     # from markdown_it import MarkdownIt
