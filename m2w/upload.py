@@ -9,11 +9,7 @@
 
 import os  # 用来遍历文件路径
 import frontmatter
-import markdown
-from markdown.extensions.fenced_code import FencedCodeExtension
-from markdown.extensions.tables import TableExtension
-from pymdownx.tilde import DeleteSubExtension
-from m2w.math import MathExtension
+from m2w.markdown_utils import render_markdown
 from wordpress_xmlrpc import WordPressPost
 from wordpress_xmlrpc.methods.posts import NewPost
 
@@ -41,15 +37,7 @@ def make_post(filepath, metadata):
     post_from_file = frontmatter.load(filepath)
 
     # 2 markdown库导入内容
-    post_content_html = markdown.markdown(
-        post_from_file.content,
-        extensions=[
-            FencedCodeExtension(),
-            TableExtension(),
-            DeleteSubExtension(subscript=False),
-            MathExtension(),
-        ],
-    )
+    post_content_html = render_markdown(post_from_file.content)
     post_content_html = post_content_html.encode("utf-8")
     # from markdown_it import MarkdownIt
     # md = MarkdownIt("gfm-like") 

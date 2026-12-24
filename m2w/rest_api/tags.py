@@ -4,85 +4,67 @@
 # @Author  : Suzuran
 # @FileName: tags.py
 # @Software: PyCharm
-import re
 
-import httpx
-import math
 import asyncio
+import math
 import urllib.parse
+import httpx
+
+from .utils import (
+    DEFAULT_TIMEOUT,
+    ensure_wp_success,
+    extract_existing_term_id,
+    register_taxonomy_alias,
+)
 
 
-async def __tags_request(self, client: httpx.AsyncClient(), page_num: int):
+async def __tags_request(self, client: httpx.AsyncClient, page_num: int):
     resp = await client.get(
         self.url + f"wp-json/wp/v2/tags?page={page_num}&per_page=30"
     )
-    try:
-        assert (
-            resp.status_code == 200
-        ), "Error when requiring tag lists. Pleas try later!"
-    except AssertionError as e:
-        print("Reminder from Mark(https://hyly.net) : " + str(e))
-        raise AssertionError
+    ensure_wp_success(resp, "Require tag lists")
 
-    for tags in resp.json():
-        self.tag_slug_dict[urllib.parse.unquote(tags['slug'])] = tags['id']
+    for tag in resp.json():
+        register_taxonomy_alias(
+            self.tag_slug_dict,
+            tag["id"],
+            tag.get("name"),
+            urllib.parse.unquote(tag.get("slug", "")),
+        )
 
 
-# async def get_all_tags(self, verbose) -> None:
-#     """
-#     获取所有的标签信息
-#     """
-#     tags_num = httpx.get(self.url + "wp-json/wp/v2/tags?page=1&per_page=1").headers[
-#         'x-wp-total'
-#     ]
-#     page_num = math.ceil(float(tags_num) / 30.0)
-#     async with httpx.AsyncClient() as client:
-#         task_list = []
-#         for num in range(1, page_num + 1):
-#             req = __tags_request(self, client, num)
-#             task = asyncio.create_task(req)
-#             task_list.append(task)
-#         await asyncio.gather(*task_list)
-#     if verbose:
-#         print("Get tag lists complete!")
 async def get_all_tags(self, verbose) -> None:
     """
     获取所有的标签信息（带限流、超时、重试，保留原逻辑）
     """
-    semaphore = asyncio.Semaphore(10)  # 限制最大并发量
+    timeout = getattr(self, "timeout", DEFAULT_TIMEOUT)
+    semaphore = asyncio.Semaphore(5)
 
     async def fetch_with_retry(page_num, retries=3):
         for attempt in range(retries):
             try:
                 async with semaphore:
-                    async with httpx.AsyncClient(
-                        timeout=self.timeout,
-                        # proxies=self.proxies
-                    ) as client:
-                        await __tags_request(self,client, page_num)
+                    async with httpx.AsyncClient(timeout=timeout) as client:
+                        await __tags_request(self, client, page_num)
                         return
-            except (httpx.ConnectTimeout, httpx.ReadTimeout, httpx.RequestError) as e:
+            except (httpx.ConnectTimeout, httpx.ReadTimeout, httpx.RequestError, RuntimeError) as e:
                 if attempt < retries - 1:
-                    await asyncio.sleep(2 ** attempt)  # 指数退避
+                    await asyncio.sleep(2 ** attempt)
                 else:
                     print(f"请求失败: 标签第 {page_num} 页 - {e}")
-                    return
+                    raise
 
-    # 获取标签总数
-    async with httpx.AsyncClient(timeout=self.timeout) as client:
+    async with httpx.AsyncClient(timeout=timeout) as client:
         resp = await client.get(self.url + "wp-json/wp/v2/tags?page=1&per_page=1")
         resp.raise_for_status()
-        tags_num = int(resp.headers['x-wp-total'])
+        tags_num = int(resp.headers["x-wp-total"])
 
     page_num = math.ceil(tags_num / 30)
-
-    # 并发执行请求
     tasks = [fetch_with_retry(page) for page in range(1, page_num + 1)]
     await asyncio.gather(*tasks)
 
     if verbose:
         print(f"Get tag lists complete! 共获取 {tags_num} 个标签")
-
 
 
 def create_tag(self, tag_name: str) -> int:
@@ -92,19 +74,26 @@ def create_tag(self, tag_name: str) -> int:
     @param tag_name: 标签名
     @return: 创建tag的id
     """
-    try:
-        resp = httpx.post(
-            # proxies=self.proxies,
-            timeout=self.timeout,
-            url=self.url + "wp-json/wp/v2/tags",
-            headers=self.wp_header,
-            json={"name": tag_name},
-        )
-        assert (
-            resp.status_code == 201
-        ), f"Tag created failed. Please try again! Messages:{resp.json()['message']}"
-        self.tag_slug_dict[tag_name.lower()] = resp.json()["id"]
-        return resp.json()['id']
-    except AssertionError as e:
-        print("Reminder from m2w: " + str(e))
-        raise AssertionError
+    timeout = getattr(self, "timeout", DEFAULT_TIMEOUT)
+    resp = httpx.post(
+        timeout=timeout,
+        url=self.url + "wp-json/wp/v2/tags",
+        headers=self.wp_header,
+        json={"name": tag_name},
+    )
+    existing_id = extract_existing_term_id(resp)
+    if existing_id is not None:
+        register_taxonomy_alias(self.tag_slug_dict, existing_id, tag_name)
+        return existing_id
+
+    ensure_wp_success(resp, f"Create tag '{tag_name}'")
+    payload = resp.json()
+    tag_id = int(payload["id"])
+    register_taxonomy_alias(
+        self.tag_slug_dict,
+        tag_id,
+        tag_name,
+        payload.get("name"),
+        urllib.parse.unquote(payload.get("slug", "")),
+    )
+    return tag_id
