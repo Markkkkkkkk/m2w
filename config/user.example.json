@@ -1,0 +1,17 @@
+{
+  "web01": {
+    "domain": "https://your-wordpress-site.example.com",
+    "username": "your_wp_username",
+    "application_password": "REPLACE_WITH_WP_APPLICATION_PASSWORD",
+    "path_markdown": [
+      "../article"
+    ],
+    "post_metadata": {
+      "category": [],
+      "tag": [],
+      "postType": "post",
+      "status": "publish"
+    },
+    "path_legacy_json": "./config/legacy_web01.json"
+  }
+}
